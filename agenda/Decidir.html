@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><base target="_top"><style>
+:root{--v:#AB0012;--p:#1B1A18;--b:#fff}*{box-sizing:border-box}
+body{margin:0;background:var(--b);color:var(--p);font:16px/1.5 Archivo,system-ui,sans-serif}
+header{background:var(--v);color:var(--b);padding:28px 20px 36px;border-radius:0 0 40px 40px}
+header>div,main{max-width:760px;margin:auto}h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}h2{font-size:21px;margin:40px 0 12px}
+header p{margin:8px 0 0}main{padding:0 20px 100px}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;min-height:46px;background:var(--p);color:var(--b);cursor:pointer}
+button.leve{background:none;color:var(--p);box-shadow:inset 0 0 0 2px}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--v);outline-offset:3px}
+input,select{font:inherit;padding:9px 10px;border:2px solid var(--p);border-radius:10px;background:var(--b);color:inherit;min-height:44px;max-width:100%}
+.linha{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #1b1a1833}
+.linha>b,.linha>label.nome{flex:1 1 130px}.turno{display:flex;gap:6px;align-items:center}
+.pedido{border:2px solid var(--v);border-radius:18px;padding:16px;margin-bottom:12px}.pedido p{margin:0 0 12px}
+.acoes{display:flex;flex-wrap:wrap;gap:10px}.salvar{position:fixed;inset:auto 0 0;background:var(--b);border-top:2px solid var(--p);padding:12px 20px;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+.chave{display:flex;gap:12px;align-items:center;font-weight:700}.chave input{width:24px;min-height:24px;accent-color:var(--v)}
+a{color:var(--v);font-weight:700}
+</style></head><body>
+<header><div><h1>Pedido de horário</h1></div></header>
+<main id="area"><p>Abrindo o pedido…</p></main>
+<script>
+var dados = <?!= dados ?>;
+var area = document.getElementById('area');
+function falha(x) { area.textContent = x.message; }
+function p(t) { var e = document.createElement('p'); e.textContent = t; area.append(e); return e; }
+function botao(t, classe, f) { var b = document.createElement('button'); b.textContent = t; b.className = classe; b.onclick = f; return b; }
+google.script.run.withFailureHandler(falha).withSuccessHandler(function (r) {
+  area.textContent = '';
+  if (r.erro) return p(r.erro);
+  p(''); p(r.titulo); p(r.quando + ', código ' + r.codigo);
+  if (!r.pendente) return p('Este pedido já foi confirmado.');
+  function decidir(sim) {
+    area.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    google.script.run.withFailureHandler(falha).withSuccessHandler(function (x) {
+      area.textContent = '';
+      p('');
+      if (x.erro) return p(x.erro);
+      p(sim ? 'Horário confirmado na sua agenda.' : 'Horário liberado.');
+      var a = document.createElement('a');
+      a.href = 'https://wa.me/' + r.telefone + '?text=' + encodeURIComponent(sim ? 'Fechado! Seu horário está confirmado: ' + r.quando + '. Até lá!' : 'Oi! Não vou conseguir atender em ' + r.quando + '. Vamos achar outro horário?');
+      a.textContent = 'Avisar o cliente no WhatsApp';
+      area.append(a);
+    }).decidirPedido(dados.evento, dados.assinatura, sim);
+  }
+  var d = document.createElement('div'); d.className = 'acoes';
+  d.append(botao('Confirmar', '', function () { decidir(true); }), botao('Liberar horário', 'leve', function () { decidir(false); }));
+  area.append(d);
+}).verPedido(dados.evento, dados.assinatura);
+</script></body></html>

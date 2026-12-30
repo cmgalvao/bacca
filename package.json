@@ -1,0 +1,11 @@
+{
+  "name": "bacca-site",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node servidor.mjs",
+    "test": "node --test testes/"
+  }
+}

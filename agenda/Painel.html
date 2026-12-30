@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><base target="_top"><style>
+:root{--v:#AB0012;--p:#1B1A18;--b:#fff}*{box-sizing:border-box}
+body{margin:0;background:var(--b);color:var(--p);font:16px/1.5 Archivo,system-ui,sans-serif}
+header{background:var(--v);color:var(--b);padding:28px 20px 36px;border-radius:0 0 40px 40px}
+header>div,main{max-width:760px;margin:auto}h1{margin:0;font-size:30px;line-height:1.1;font-weight:800}h2{font-size:21px;margin:40px 0 12px}
+header p{margin:8px 0 0}main{padding:0 20px 100px}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:12px 22px;min-height:46px;background:var(--p);color:var(--b);cursor:pointer}
+button.leve{background:none;color:var(--p);box-shadow:inset 0 0 0 2px}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--v);outline-offset:3px}
+input,select{font:inherit;padding:9px 10px;border:2px solid var(--p);border-radius:10px;background:var(--b);color:inherit;min-height:44px;max-width:100%}
+.linha{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 0;border-top:1px solid #1b1a1833}
+.linha>b,.linha>label.nome{flex:1 1 130px}.turno{display:flex;gap:6px;align-items:center}
+.pedido{border:2px solid var(--v);border-radius:18px;padding:16px;margin-bottom:12px}.pedido p{margin:0 0 12px}
+.acoes{display:flex;flex-wrap:wrap;gap:10px}.salvar{position:fixed;inset:auto 0 0;background:var(--b);border-top:2px solid var(--p);padding:12px 20px;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap}
+.chave{display:flex;gap:12px;align-items:center;font-weight:700}.chave input{width:24px;min-height:24px;accent-color:var(--v)}
+a{color:var(--v);font-weight:700}
+</style></head><body>
+<header><div><h1>Agenda do Bacca</h1><p>Horários, folgas e pedidos que chegaram pelo site.</p></div></header>
+<main id="painel"><p>Carregando a agenda…</p></main>
+<div class="salvar" hidden><button id="salvar">Salvar horários</button><span id="aviso" role="status"></span></div>
+<script>
+var cfg, DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+var area = document.getElementById('painel'), aviso = document.getElementById('aviso');
+function el(tag, props, filhos) {
+  var e = document.createElement(tag);
+  for (var k in props || {}) e[k] = props[k];
+  (filhos || []).forEach(function (f) { e.append(f); });
+  return e;
+}
+function servidor(nome, args, ok) {
+  var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (x) { aviso.textContent = x.message; alert(x.message); });
+  r[nome].apply(r, args);
+}
+function abrir() { servidor('painelLer', [], function (d) { cfg = d.config; desenhar(d.pendentes); }); }
+function pedidos(lista) {
+  if (!lista.length) return [el('p', { textContent: 'Nenhum pedido esperando resposta.' })];
+  return lista.map(function (p) {
+    var caixa = el('div', { className: 'pedido' });
+    function decidir(sim) {
+      caixa.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      servidor('painelDecidir', [p.evento, sim], function (r) {
+        caixa.textContent = '';
+        if (r.erro) return caixa.append(r.erro);
+        caixa.append(el('p', { textContent: sim ? 'Confirmado: ' + p.titulo + ', ' + p.quando + '.' : 'Horário liberado: ' + p.quando + '.' }), avisar(p, sim));
+      });
+    }
+    caixa.append(
+      el('p', {}, [el('b', { textContent: p.quando }), ' ' + p.titulo + ' (código ' + p.codigo + ')']),
+      el('div', { className: 'acoes' }, [
+        el('button', { textContent: 'Confirmar', onclick: function () { decidir(true); } }),
+        el('button', { className: 'leve', textContent: 'Liberar horário', onclick: function () { decidir(false); } })
+      ]));
+    return caixa;
+  });
+}
+function avisar(p, sim) {
+  var t = sim ? 'Fechado! Seu horário está confirmado: ' + p.quando + '. Até lá!' : 'Oi! Não vou conseguir atender em ' + p.quando + '. Vamos achar outro horário?';
+  return el('a', { href: 'https://wa.me/' + p.telefone + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', textContent: 'Avisar o cliente no WhatsApp' });
+}
+function campo(rotulo, chave, div, sufixo) {
+  div = div || 1;
+  var id = 'c-' + chave;
+  return el('div', { className: 'linha' }, [
+    el('label', { className: 'nome', htmlFor: id, textContent: rotulo }),
+    el('input', { id: id, type: 'number', value: cfg[chave] / div, style: 'width:90px', onchange: function () { cfg[chave] = Math.round(this.value * div); } }), sufixo || ''
+  ]);
+}
+function semana() {
+  return DIAS.map(function (d, i) {
+    var linha = el('div', { className: 'linha' }), turnos = cfg.semana[i];
+    function pintar() {
+      linha.textContent = '';
+      linha.append(el('b', { textContent: d }));
+      if (!turnos.length) linha.append('Fechado');
+      turnos.forEach(function (t, k) {
+        linha.append(el('span', { className: 'turno' }, [0, 1].map(function (j) {
+          return el('input', { type: 'time', value: t[j], ariaLabel: d + (j ? ', fim' : ', início') + ' do turno ' + (k + 1), onchange: function () { t[j] = this.value; } });
+        })));
+      });
+      if (turnos.length < 3) linha.append(el('button', { className: 'leve', textContent: 'Incluir turno', onclick: function () { turnos.push(['09:00', '12:00']); pintar(); } }));
+      if (turnos.length) linha.append(el('button', { className: 'leve', textContent: 'Tirar turno', onclick: function () { turnos.pop(); pintar(); } }));
+    }
+    pintar();
+    return linha;
+  });
+}
+function folgas() {
+  var caixa = el('div'), data = el('input', { type: 'date', ariaLabel: 'Data da folga' });
+  function pintar() {
+    caixa.textContent = '';
+    cfg.fechados.sort().forEach(function (f) {
+      caixa.append(el('div', { className: 'linha' }, [el('b', { textContent: f.split('-').reverse().join('/') }),
+        el('button', { className: 'leve', textContent: 'Tirar folga', onclick: function () { cfg.fechados = cfg.fechados.filter(function (x) { return x !== f; }); pintar(); } })]));
+    });
+    caixa.append(el('div', { className: 'linha' }, [data, el('button', { className: 'leve', textContent: 'Incluir folga', onclick: function () {
+      if (data.value && cfg.fechados.indexOf(data.value) < 0) { cfg.fechados.push(data.value); pintar(); }
+    } })]));
+  }
+  pintar();
+  return caixa;
+}
+function desenhar(pendentes) {
+  area.textContent = '';
+  var h = function (t) { return el('h2', { textContent: t }); };
+  area.append.apply(area, [h('Pedidos esperando você')].concat(pedidos(pendentes), [
+    h('Reservas pelo site'),
+    el('label', { className: 'chave' }, [el('input', { type: 'checkbox', checked: cfg.aceitaOnline, onchange: function () { cfg.aceitaOnline = this.checked; } }), 'Aceitar reservas pelo site']),
+    h('Expediente')], semana(), [
+    h('Folgas e feriados'), folgas(),
+    h('Duração dos serviços')], cfg.servicos.map(function (s) {
+      return el('div', { className: 'linha' }, [el('label', { className: 'nome', htmlFor: 's-' + s.id, textContent: s.nome }),
+        el('input', { id: 's-' + s.id, type: 'number', value: s.min, style: 'width:90px', onchange: function () { s.min = +this.value; } }), 'minutos']);
+    }), [
+    h('Regras e proteção'),
+    campo('Antecedência mínima', 'antecedenciaMin', 60, 'horas'),
+    campo('Abrir a agenda até', 'janelaDias', 1, 'dias à frente'),
+    campo('Pré-reserva sem confirmação cai em', 'validadeHoras', 1, 'horas'),
+    campo('Reservas futuras por WhatsApp', 'maxPorTelefone'),
+    campo('Pedidos pendentes por dia', 'maxPendentesDia'),
+    campo('Pedidos pendentes ao todo', 'maxPendentesTotal'),
+    el('p', { textContent: 'Para bloquear um horário avulso, crie um compromisso na sua agenda do Google. Ele aparece como ocupado no site em cerca de um minuto.' })
+  ]));
+  document.querySelector('.salvar').hidden = false;
+}
+document.getElementById('salvar').onclick = function () {
+  aviso.textContent = 'Salvando…';
+  servidor('painelSalvar', [cfg], function (r) { aviso.textContent = r.erro || 'Horários salvos.'; });
+};
+abrir();
+</script></body></html>

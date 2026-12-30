@@ -1,0 +1,38 @@
+# Homologação em https://cmgalvao.github.io/bacca/ a cada envio para a main.
+# Fica fora do Google (noindex) e mostra o que ainda falta definir.
+name: Homologação no GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - run: npm run build
+        env:
+          HOMOLOG: '1'
+          BASE_PATH: /bacca/
+          SITE_URL: https://cmgalvao.github.io/bacca/
+          AGENDA_URL: ${{ vars.AGENDA_URL }}
+          TURNSTILE_CHAVE: ${{ vars.TURNSTILE_CHAVE }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
