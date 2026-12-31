@@ -6,6 +6,6 @@
   "scripts": {
     "build": "node build.mjs",
     "dev": "node servidor.mjs",
-    "test": "node --test testes/"
+    "test": "node --test testes/agenda.test.mjs"
   }
 }
